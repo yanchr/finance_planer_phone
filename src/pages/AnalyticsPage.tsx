@@ -12,6 +12,7 @@ import {
   YAxis,
 } from 'recharts'
 import { db } from '../db'
+import { useDisplayMoney } from '../hooks/useDisplayMoney'
 import { useSortedCategories } from '../hooks/useSortedCategories'
 import {
   bigExpensesInMonth,
@@ -24,7 +25,7 @@ import {
   todayISO,
   totalMonthlyRecurringCHF,
 } from '../lib/calculations'
-import { formatAmount, formatCHF } from '../lib/currency'
+import { formatAmount } from '../lib/currency'
 import { getCategoryIcon } from '../lib/icons'
 
 const BIG_EXPENSES_ID = '__big_expenses__'
@@ -42,6 +43,7 @@ const PIE_COLORS = [
 
 export function AnalyticsPage() {
   const categories = useSortedCategories()
+  const { base, money } = useDisplayMoney()
   const transactions =
     useLiveQuery(() => db.transactions.toArray(), []) ?? []
   const incomes = useLiveQuery(() => db.incomes.toArray(), []) ?? []
@@ -207,7 +209,7 @@ export function AnalyticsPage() {
           Stats
         </h1>
         <p className="mt-0.5 text-sm text-ink-muted">
-          Cash flow & spending · CHF
+          Cash flow & spending · {base}
         </p>
       </header>
 
@@ -240,13 +242,13 @@ export function AnalyticsPage() {
             net >= 0 ? 'text-pine' : 'text-coral'
           }`}
         >
-          {formatCHF(net)}
+          {money(net)}
         </p>
         <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-          <FlowStat label="Income" value={totalIncome} positive />
-          <FlowStat label="Daily spends" value={standard} />
-          <FlowStat label="Recurring / mo" value={monthlyRecurring} />
-          <FlowStat label="Big expenses" value={big} />
+          <FlowStat label="Income" value={totalIncome} money={money} positive />
+          <FlowStat label="Daily spends" value={standard} money={money} />
+          <FlowStat label="Recurring / mo" value={monthlyRecurring} money={money} />
+          <FlowStat label="Big expenses" value={big} money={money} />
         </dl>
       </section>
 
@@ -266,7 +268,7 @@ export function AnalyticsPage() {
               <YAxis hide />
               <Tooltip
                 formatter={(value) =>
-                  formatCHF(typeof value === 'number' ? value : Number(value))
+                  money(typeof value === 'number' ? value : Number(value))
                 }
                 cursor={{ fill: '#e8eeec' }}
               />
@@ -289,7 +291,7 @@ export function AnalyticsPage() {
             Category breakdown
           </h2>
           <p className="font-display text-lg font-semibold">
-            {formatCHF(monthTotal)}
+            {money(monthTotal)}
           </p>
         </div>
         {categoryBreakdown.length === 0 ? (
@@ -321,7 +323,7 @@ export function AnalyticsPage() {
                   </Pie>
                   <Tooltip
                     formatter={(value) =>
-                      formatCHF(
+                      money(
                         typeof value === 'number' ? value : Number(value),
                       )
                     }
@@ -362,7 +364,7 @@ export function AnalyticsPage() {
                         {row.pct.toFixed(0)}%
                       </span>
                       <span className="font-semibold tabular-nums text-ink">
-                        {formatCHF(row.amount)}
+                        {money(row.amount)}
                       </span>
                     </button>
 
@@ -410,7 +412,7 @@ export function AnalyticsPage() {
                                   </p>
                                 </div>
                                 <p className="font-display shrink-0 text-base font-semibold">
-                                  {formatCHF(tx.amountInCHF)}
+                                  {money(tx.amountInCHF)}
                                 </p>
                               </li>
                             ))}
@@ -442,7 +444,7 @@ export function AnalyticsPage() {
               <YAxis hide />
               <Tooltip
                 formatter={(value) =>
-                  formatCHF(typeof value === 'number' ? value : Number(value))
+                  money(typeof value === 'number' ? value : Number(value))
                 }
                 cursor={{ fill: '#e8eeec' }}
               />
@@ -460,12 +462,12 @@ export function AnalyticsPage() {
           {categoryAverages.length > 0 && (
             <div className="text-right">
               <p className="font-display text-lg font-semibold">
-                {formatCHF(averageSpendTotal)}
+                {money(averageSpendTotal)}
               </p>
               <p className="text-xs text-ink-muted">
                 incl. recurring{' '}
                 <span className="font-semibold text-ink">
-                  {formatCHF(averageSpendTotal + monthlyRecurring)}
+                  {money(averageSpendTotal + monthlyRecurring)}
                 </span>
               </p>
               <p className="text-xs text-ink-muted">
@@ -475,7 +477,7 @@ export function AnalyticsPage() {
                     averageNet >= 0 ? 'text-pine' : 'text-coral'
                   }`}
                 >
-                  {formatCHF(averageNet)}
+                  {money(averageNet)}
                 </span>
               </p>
             </div>
@@ -523,7 +525,7 @@ export function AnalyticsPage() {
                         </p>
                       </div>
                       <p className="font-display text-lg font-semibold text-ink">
-                        {formatCHF(row.avg)}
+                        {money(row.avg)}
                       </p>
                     </button>
 
@@ -571,7 +573,7 @@ export function AnalyticsPage() {
                                   </p>
                                 </div>
                                 <p className="font-display shrink-0 text-base font-semibold">
-                                  {formatCHF(tx.amountInCHF)}
+                                  {money(tx.amountInCHF)}
                                 </p>
                               </li>
                             ))}
@@ -593,10 +595,12 @@ export function AnalyticsPage() {
 function FlowStat({
   label,
   value,
+  money,
   positive,
 }: {
   label: string
   value: number
+  money: (amountCHF: number) => string
   positive?: boolean
 }) {
   return (
@@ -609,7 +613,7 @@ function FlowStat({
           positive ? 'text-pine' : 'text-ink'
         }`}
       >
-        {formatCHF(value)}
+        {money(value)}
       </dd>
     </div>
   )

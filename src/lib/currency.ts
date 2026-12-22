@@ -21,13 +21,51 @@ export function getCurrency(code: CurrencyCode): CurrencyOption {
   return CURRENCIES.find((c) => c.code === code) ?? CURRENCIES[0]
 }
 
-export function formatCHF(amount: number, compact = false): string {
+export function formatMoney(
+  amount: number,
+  currency: CurrencyCode,
+  compact = false,
+): string {
+  const digits = currency === 'JPY' || compact ? 0 : 2
   return new Intl.NumberFormat('de-CH', {
     style: 'currency',
-    currency: 'CHF',
-    minimumFractionDigits: compact ? 0 : 2,
-    maximumFractionDigits: 2,
+    currency,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
   }).format(amount)
+}
+
+export function formatCHF(amount: number, compact = false): string {
+  return formatMoney(amount, 'CHF', compact)
+}
+
+/** 1 CHF = rates[currency]. Missing rates leave the CHF amount unchanged. */
+export function fromCHF(
+  amountCHF: number,
+  base: CurrencyCode,
+  rates: Record<string, number>,
+): number {
+  if (base === 'CHF') return amountCHF
+  const rate = rates[base]
+  if (!rate || rate <= 0) return amountCHF
+  return amountCHF * rate
+}
+
+export function formatInBase(
+  amountCHF: number,
+  base: CurrencyCode,
+  rates: Record<string, number>,
+  compact = false,
+): string {
+  const canConvert = base === 'CHF' || (rates[base] ?? 0) > 0
+  const currency = canConvert ? base : 'CHF'
+  const amount = canConvert ? fromCHF(amountCHF, base, rates) : amountCHF
+  return formatMoney(amount, currency, compact)
+}
+
+export function roundAmount(amount: number, currency: CurrencyCode): number {
+  if (currency === 'JPY') return Math.round(amount)
+  return Math.round(amount * 100) / 100
 }
 
 export function formatAmount(amount: number, currency: CurrencyCode): string {

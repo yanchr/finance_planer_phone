@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Check, ChevronDown, Plus, Trash2 } from 'lucide-react'
 import { db } from '../db'
-import { useExchangeRates } from '../hooks/useExchangeRates'
+import { useDisplayMoney } from '../hooks/useDisplayMoney'
 import { useSortedCategories } from '../hooks/useSortedCategories'
 import {
   calcSafeToSpendToday,
@@ -14,7 +14,7 @@ import {
   monthLabel,
   todayISO,
 } from '../lib/calculations'
-import { formatAmount, formatCHF, toCHF } from '../lib/currency'
+import { formatAmount, fromCHF, roundAmount, toCHF } from '../lib/currency'
 import { createId } from '../lib/id'
 import { getCategoryIcon } from '../lib/icons'
 import type { Category, CurrencyCode, Transaction } from '../types'
@@ -27,15 +27,18 @@ import { OfflineBadge } from '../components/ui/OfflineBadge'
 
 export function DashboardPage() {
   const categories = useSortedCategories()
-  const settings = useLiveQuery(() => db.settings.get('settings'), [])
+  const { settings, base, rates, money, usingCached, fetchedAt } =
+    useDisplayMoney()
   const transactions =
     useLiveQuery(() => db.transactions.orderBy('createdAt').reverse().toArray(), []) ??
     []
 
-  const { rates, usingCached, fetchedAt } = useExchangeRates()
-
   const [amount, setAmount] = useState('')
   const [currency, setCurrency] = useState<CurrencyCode>('CHF')
+
+  useEffect(() => {
+    setCurrency(base)
+  }, [base])
   const [categoryId, setCategoryId] = useState('')
   const [date, setDate] = useState(todayISO())
   const [note, setNote] = useState('')
@@ -178,7 +181,7 @@ export function DashboardPage() {
           Safe to spend today
         </p>
         <p className="font-display mt-1 text-4xl font-semibold tracking-tight">
-          {formatCHF(safeToSpend)}
+          {money(safeToSpend)}
         </p>
         <p className="mt-1 text-sm opacity-80">
           {daysLeft} day{daysLeft === 1 ? '' : 's'} left in the month
@@ -186,21 +189,21 @@ export function DashboardPage() {
         <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
           <div>
             <p className="opacity-70">Spent today</p>
-            <p className="font-semibold">{formatCHF(spentToday)}</p>
+            <p className="font-semibold">{money(spentToday)}</p>
           </div>
           <div>
             <p className="opacity-70">Tomorrow</p>
             <p className="font-semibold">
-              {safeTomorrow === null ? '—' : formatCHF(safeTomorrow)}
+              {safeTomorrow === null ? '—' : money(safeTomorrow)}
             </p>
           </div>
           <div>
             <p className="opacity-70">Month so far</p>
-            <p className="font-semibold">{formatCHF(spentMonth)}</p>
+            <p className="font-semibold">{money(spentMonth)}</p>
           </div>
           <div>
             <p className="opacity-70">Budget</p>
-            <p className="font-semibold">{formatCHF(budget, true)}</p>
+            <p className="font-semibold">{money(budget, true)}</p>
           </div>
         </div>
       </section>
@@ -342,6 +345,9 @@ export function DashboardPage() {
                 onToggleSelect={() =>
                   checkMode ? toggleChecked(tx.id) : toggleSelected(tx.id)
                 }
+                base={base}
+                rates={rates}
+                money={money}
               />
             ))}
           </ul>
@@ -358,7 +364,7 @@ export function DashboardPage() {
                   : `${uncheckedTx.length} remaining`}
               </p>
               <p className="font-display text-xl font-semibold">
-                {formatCHF(checkedTotal)}
+                {money(checkedTotal)}
                 <span className="ml-1.5 font-sans text-xs font-normal opacity-80">
                   checked
                 </span>
@@ -397,7 +403,7 @@ export function DashboardPage() {
                 {selectedIds.size} selected
               </p>
               <p className="font-display text-xl font-semibold">
-                {formatCHF(selectedTotal)}
+                {money(selectedTotal)}
               </p>
             </div>
             <div className="flex gap-2 text-xs font-semibold">
@@ -436,6 +442,9 @@ function MonthTransactionRow({
   checkMode,
   selected,
   onToggleSelect,
+  base,
+  rates,
+  money,
 }: {
   transaction: Transaction
   categories: Category[]
@@ -443,6 +452,9 @@ function MonthTransactionRow({
   checkMode: boolean
   selected: boolean
   onToggleSelect: () => void
+  base: CurrencyCode
+  rates: Record<string, number>
+  money: (amountCHF: number, compact?: boolean) => string
 }) {
   const [editing, setEditing] = useState<'category' | 'note' | null>(null)
   const [noteValue, setNoteValue] = useState('')
@@ -493,7 +505,7 @@ function MonthTransactionRow({
             </p>
           </div>
           <span className="font-display shrink-0 px-1 text-lg font-semibold text-ink">
-            {formatCHF(transaction.amountInCHF)}
+            {money(transaction.amountInCHF)}
           </span>
           <span
             className={`flex size-6 shrink-0 items-center justify-center rounded-full border-2 ${
@@ -589,7 +601,12 @@ function MonthTransactionRow({
           </button>
         )}
 
-        <EditableCHFAmount transaction={transaction} />
+        <EditableCHFAmount
+          transaction={transaction}
+          base={base}
+          rates={rates}
+          money={money}
+        />
         <button
           type="button"
           aria-label="Delete"
@@ -613,7 +630,17 @@ function MonthTransactionRow({
   )
 }
 
-function EditableCHFAmount({ transaction }: { transaction: Transaction }) {
+function EditableCHFAmount({
+  transaction,
+  base,
+  rates,
+  money,
+}: {
+  transaction: Transaction
+  base: CurrencyCode
+  rates: Record<string, number>
+  money: (amountCHF: number, compact?: boolean) => string
+}) {
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
@@ -623,7 +650,9 @@ function EditableCHFAmount({ transaction }: { transaction: Transaction }) {
   }, [editing])
 
   function startEdit() {
-    setValue(String(Math.round(transaction.amountInCHF * 100) / 100))
+    setValue(
+      String(roundAmount(fromCHF(transaction.amountInCHF, base, rates), base)),
+    )
     setEditing(true)
   }
 
@@ -633,7 +662,7 @@ function EditableCHFAmount({ transaction }: { transaction: Transaction }) {
       setEditing(false)
       return
     }
-    const amountInCHF = num
+    const { amountInCHF } = toCHF(num, base, rates)
     const amount =
       transaction.originalCurrency === 'CHF'
         ? amountInCHF
@@ -679,7 +708,7 @@ function EditableCHFAmount({ transaction }: { transaction: Transaction }) {
             if (e.key === 'Escape') setEditing(false)
           }}
           className="font-display w-[5.5rem] rounded-xl border border-pine bg-white px-2 py-1 text-right text-lg font-semibold text-ink outline-none ring-2 ring-pine/20"
-          aria-label="Edit amount in CHF"
+          aria-label={`Edit amount in ${base}`}
         />
       </div>
     )
@@ -692,7 +721,7 @@ function EditableCHFAmount({ transaction }: { transaction: Transaction }) {
       className="font-display shrink-0 rounded-lg px-1 text-lg font-semibold text-ink active:bg-pine-soft"
       title="Tap to edit"
     >
-      {formatCHF(transaction.amountInCHF)}
+      {money(transaction.amountInCHF)}
     </button>
   )
 }

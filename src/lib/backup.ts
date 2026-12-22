@@ -19,7 +19,11 @@ export async function exportBackup(): Promise<Blob> {
     transactions,
     recurringCosts,
     incomes,
-    settings: settings ?? { id: 'settings', monthlyBudgetCHF: 3000 },
+    settings: settings ?? {
+      id: 'settings',
+      monthlyBudgetCHF: 3000,
+      baseCurrency: 'CHF',
+    },
     exchangeRates,
   }
 
@@ -68,7 +72,12 @@ export async function importBackup(file: File): Promise<void> {
       if (data.recurringCosts?.length)
         await db.recurringCosts.bulkAdd(data.recurringCosts)
       if (data.incomes?.length) await db.incomes.bulkAdd(data.incomes)
-      if (data.settings) await db.settings.put(data.settings)
+      if (data.settings) {
+        await db.settings.put({
+          ...data.settings,
+          baseCurrency: data.settings.baseCurrency ?? 'CHF',
+        })
+      }
       if (data.exchangeRates) await db.exchangeRates.put(data.exchangeRates)
     },
   )

@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Plus, Trash2 } from 'lucide-react'
 import { db } from '../db'
-import { useExchangeRates } from '../hooks/useExchangeRates'
+import { useDisplayMoney } from '../hooks/useDisplayMoney'
 import { useSortedCategories } from '../hooks/useSortedCategories'
 import {
   incomesForMonth,
@@ -13,7 +13,7 @@ import {
   todayISO,
   totalMonthlyRecurringCHF,
 } from '../lib/calculations'
-import { formatCHF, toCHF } from '../lib/currency'
+import { toCHF } from '../lib/currency'
 import { createId } from '../lib/id'
 import { getCategoryIcon } from '../lib/icons'
 import type {
@@ -47,7 +47,7 @@ export function MoneyPage() {
   const incomes = useLiveQuery(() => db.incomes.toArray(), []) ?? []
   const recurring =
     useLiveQuery(() => db.recurringCosts.toArray(), []) ?? []
-  const { rates, usingCached, fetchedAt } = useExchangeRates()
+  const { base, rates, money, usingCached, fetchedAt } = useDisplayMoney()
   const [tab, setTab] = useState<Tab>('income')
   const [selectedMonth, setSelectedMonth] = useState(monthKey(todayISO()))
 
@@ -113,6 +113,8 @@ export function MoneyPage() {
       {tab === 'income' && (
         <IncomeSection
           rates={rates}
+          base={base}
+          money={money}
           incomes={incomes}
           selectedMonth={selectedMonth}
         />
@@ -120,6 +122,8 @@ export function MoneyPage() {
       {tab === 'big' && (
         <BigExpenseSection
           rates={rates}
+          base={base}
+          money={money}
           categories={categories}
           transactions={transactions.filter((t) => t.type === 'big_expense')}
           selectedMonth={selectedMonth}
@@ -128,6 +132,8 @@ export function MoneyPage() {
       {tab === 'recurring' && (
         <RecurringSection
           rates={rates}
+          base={base}
+          money={money}
           categories={categories}
           costs={recurring}
         />
@@ -138,16 +144,24 @@ export function MoneyPage() {
 
 function IncomeSection({
   rates,
+  base,
+  money,
   incomes,
   selectedMonth,
 }: {
   rates: Record<string, number>
+  base: CurrencyCode
+  money: (amountCHF: number) => string
   incomes: Income[]
   selectedMonth: string
 }) {
   const [title, setTitle] = useState('')
   const [amount, setAmount] = useState('')
-  const [currency, setCurrency] = useState<CurrencyCode>('CHF')
+  const [currency, setCurrency] = useState<CurrencyCode>(base)
+
+  useEffect(() => {
+    setCurrency(base)
+  }, [base])
   const [frequency, setFrequency] = useState<IncomeFrequency>('one_time')
   const [date, setDate] = useState(todayISO())
   const [error, setError] = useState('')
@@ -270,7 +284,7 @@ function IncomeSection({
               </p>
             </div>
             <p className="font-display text-lg font-semibold text-pine">
-              {formatCHF(inc.amountInCHF)}
+              {money(inc.amountInCHF)}
             </p>
             <button
               type="button"
@@ -288,17 +302,25 @@ function IncomeSection({
 
 function BigExpenseSection({
   rates,
+  base,
+  money,
   categories,
   transactions,
   selectedMonth,
 }: {
   rates: Record<string, number>
+  base: CurrencyCode
+  money: (amountCHF: number) => string
   categories: Category[]
   transactions: Transaction[]
   selectedMonth: string
 }) {
   const [amount, setAmount] = useState('')
-  const [currency, setCurrency] = useState<CurrencyCode>('CHF')
+  const [currency, setCurrency] = useState<CurrencyCode>(base)
+
+  useEffect(() => {
+    setCurrency(base)
+  }, [base])
   const [categoryId, setCategoryId] = useState('')
   const [date, setDate] = useState(todayISO())
   const [note, setNote] = useState('')
@@ -421,7 +443,7 @@ function BigExpenseSection({
                 </p>
               </div>
               <p className="font-display text-lg font-semibold">
-                {formatCHF(tx.amountInCHF)}
+                {money(tx.amountInCHF)}
               </p>
               <button
                 type="button"
@@ -440,16 +462,24 @@ function BigExpenseSection({
 
 function RecurringSection({
   rates,
+  base,
+  money,
   categories,
   costs,
 }: {
   rates: Record<string, number>
+  base: CurrencyCode
+  money: (amountCHF: number) => string
   categories: Category[]
   costs: RecurringCost[]
 }) {
   const [title, setTitle] = useState('')
   const [amount, setAmount] = useState('')
-  const [currency, setCurrency] = useState<CurrencyCode>('CHF')
+  const [currency, setCurrency] = useState<CurrencyCode>(base)
+
+  useEffect(() => {
+    setCurrency(base)
+  }, [base])
   const [frequency, setFrequency] = useState<RecurringFrequency>('monthly')
   const [categoryId, setCategoryId] = useState('')
   const [error, setError] = useState('')
@@ -492,7 +522,7 @@ function RecurringSection({
           Monthly equivalent
         </p>
         <p className="font-display mt-1 text-3xl font-semibold">
-          {formatCHF(monthlyTotal)}
+          {money(monthlyTotal)}
         </p>
         <p className="mt-2 text-xs opacity-60">
           Stays every month until you remove it · does not affect daily
@@ -574,11 +604,11 @@ function RecurringSection({
                   <p className="text-xs text-ink-muted capitalize">
                     {cost.frequency}
                     {cost.frequency === 'yearly' &&
-                      ` · ${formatCHF(monthly)}/mo`}
+                      ` · ${money(monthly)}/mo`}
                   </p>
                 </div>
                 <p className="font-display text-lg font-semibold">
-                  {formatCHF(cost.amountInCHF)}
+                  {money(cost.amountInCHF)}
                 </p>
                 <button
                   type="button"

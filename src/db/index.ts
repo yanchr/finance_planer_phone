@@ -57,6 +57,12 @@ export async function ensureSeedData(): Promise<void> {
 
   const settings = await db.settings.get('settings')
   if (!settings) {
-    await db.settings.put({ id: 'settings', monthlyBudgetCHF: 3000 })
+    await db.settings.put({
+      id: 'settings',
+      monthlyBudgetCHF: 3000,
+      baseCurrency: 'CHF',
+    })
+  } else if (!settings.baseCurrency) {
+    await db.settings.update('settings', { baseCurrency: 'CHF' })
   }
 }

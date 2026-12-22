@@ -54,7 +54,10 @@ export interface Income {
 
 export interface AppSettings {
   id: 'settings'
+  /** Budget stored in CHF. Display converts this into `baseCurrency`. */
   monthlyBudgetCHF: number
+  /** Currency used for totals, budgets, and new entries. */
+  baseCurrency: CurrencyCode
 }
 
 export interface ExchangeRateCache {
