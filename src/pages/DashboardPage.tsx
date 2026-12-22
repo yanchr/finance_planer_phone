@@ -82,11 +82,32 @@ export function DashboardPage() {
     [transactions, viewMonth],
   )
 
-  const [selectMode, setSelectMode] = useState(false)
+  const [listMode, setListMode] = useState<'normal' | 'select' | 'check'>('normal')
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set())
+  const checkMode = listMode === 'check'
+  const selectMode = listMode === 'select'
   const selectedTotal = monthTx
     .filter((t) => selectedIds.has(t.id))
     .reduce((s, t) => s + t.amountInCHF, 0)
+  const checkedTx = monthTx.filter((t) => checkedIds.has(t.id))
+  const uncheckedTx = monthTx.filter((t) => !checkedIds.has(t.id))
+  const checkedTotal = checkedTx.reduce((sum, t) => sum + t.amountInCHF, 0)
+  const displayedTx = checkMode ? [...uncheckedTx, ...checkedTx] : monthTx
+
+  function finishMode() {
+    setListMode('normal')
+    setSelectedIds(new Set())
+  }
+
+  function toggleChecked(id: string) {
+    setCheckedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
 
   function toggleSelected(id: string) {
     setSelectedIds((prev) => {
@@ -240,7 +261,7 @@ export function DashboardPage() {
       </form>
 
       <section className="animate-fade-up stagger-3">
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <label className="relative flex items-center gap-1 text-[13px] font-semibold tracking-wide text-ink-muted uppercase">
             <span>
               {viewMonth === thisMonth ? 'This month' : monthLabel(viewMonth)}
@@ -263,18 +284,45 @@ export function DashboardPage() {
             </select>
           </label>
           {monthTx.length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                setSelectMode((on) => !on)
-                setSelectedIds(new Set())
-              }}
-              className="rounded-lg px-2 py-1 text-xs font-semibold text-pine active:bg-pine-soft"
-            >
-              {selectMode ? 'Done' : 'Select'}
-            </button>
+            <div className="flex items-center gap-1">
+              {listMode === 'normal' ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setListMode('check')}
+                    className="rounded-lg px-2 py-1 text-xs font-semibold text-pine active:bg-pine-soft"
+                  >
+                    Bank check
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setListMode('select')
+                      setSelectedIds(new Set())
+                    }}
+                    className="rounded-lg px-2 py-1 text-xs font-semibold text-pine active:bg-pine-soft"
+                  >
+                    Select
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={finishMode}
+                  className="rounded-lg px-2 py-1 text-xs font-semibold text-pine active:bg-pine-soft"
+                >
+                  Done
+                </button>
+              )}
+            </div>
           )}
         </div>
+        {checkMode && (
+          <p className="mb-3 text-xs text-ink-muted">
+            Tap expenses to check them against your bank. Checked items move to
+            the bottom. Tap again to undo. Checks last while you stay on this page.
+          </p>
+        )}
         {monthTx.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-sm text-ink-faint">
             {viewMonth === thisMonth
@@ -283,17 +331,63 @@ export function DashboardPage() {
           </p>
         ) : (
           <ul className="space-y-2">
-            {monthTx.map((tx) => (
+            {displayedTx.map((tx) => (
               <MonthTransactionRow
                 key={tx.id}
                 transaction={tx}
                 categories={categories}
-                selectMode={selectMode}
-                selected={selectedIds.has(tx.id)}
-                onToggleSelect={() => toggleSelected(tx.id)}
+                selectMode={selectMode || checkMode}
+                checkMode={checkMode}
+                selected={checkMode ? checkedIds.has(tx.id) : selectedIds.has(tx.id)}
+                onToggleSelect={() =>
+                  checkMode ? toggleChecked(tx.id) : toggleSelected(tx.id)
+                }
               />
             ))}
           </ul>
+        )}
+
+        {checkMode && (
+          <div className="sticky bottom-24 z-10 mt-3 flex items-center justify-between gap-3 rounded-2xl bg-pine px-4 py-3 text-white shadow-lg shadow-pine/20">
+            <div role="status" aria-live="polite" aria-atomic="true">
+              <p className="text-xs opacity-80">
+                {checkedTx.length} of {monthTx.length} checked
+                {' · '}
+                {uncheckedTx.length === 0
+                  ? 'All expenses checked'
+                  : `${uncheckedTx.length} remaining`}
+              </p>
+              <p className="font-display text-xl font-semibold">
+                {formatCHF(checkedTotal)}
+                <span className="ml-1.5 font-sans text-xs font-normal opacity-80">
+                  checked
+                </span>
+              </p>
+            </div>
+            <div className="flex gap-2 text-xs font-semibold">
+              <button
+                type="button"
+                disabled={checkedTx.length === 0}
+                onClick={() =>
+                  setCheckedIds((prev) => {
+                    const next = new Set(prev)
+                    for (const tx of monthTx) next.delete(tx.id)
+                    return next
+                  })
+                }
+                className="rounded-lg px-2 py-1.5 active:bg-white/10 disabled:opacity-40"
+              >
+                Reset
+              </button>
+              <button
+                type="button"
+                onClick={finishMode}
+                className="rounded-lg bg-white/15 px-3 py-1.5 active:bg-white/25"
+              >
+                Done
+              </button>
+            </div>
+          </div>
         )}
 
         {selectMode && (
@@ -322,10 +416,7 @@ export function DashboardPage() {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setSelectMode(false)
-                  setSelectedIds(new Set())
-                }}
+                onClick={finishMode}
                 className="rounded-lg bg-white/15 px-3 py-1.5 active:bg-white/25"
               >
                 Done
@@ -342,12 +433,14 @@ function MonthTransactionRow({
   transaction,
   categories,
   selectMode,
+  checkMode,
   selected,
   onToggleSelect,
 }: {
   transaction: Transaction
   categories: Category[]
   selectMode: boolean
+  checkMode: boolean
   selected: boolean
   onToggleSelect: () => void
 }) {
@@ -373,9 +466,11 @@ function MonthTransactionRow({
           type="button"
           aria-pressed={selected}
           onClick={onToggleSelect}
-          className={`flex w-full items-center gap-3 rounded-2xl border px-3 py-3 text-left transition ${
+          className={`flex w-full items-center gap-3 rounded-2xl border px-3 py-3 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine ${
             selected
-              ? 'border-pine bg-pine-soft ring-1 ring-pine/25'
+              ? checkMode
+                ? 'border-line bg-surface-sunken'
+                : 'border-pine bg-pine-soft ring-1 ring-pine/25'
               : 'border-line bg-surface-raised active:bg-surface-sunken'
           }`}
         >
