@@ -320,12 +320,6 @@ export function DashboardPage() {
             </div>
           )}
         </div>
-        {checkMode && (
-          <p className="mb-3 text-xs text-ink-muted">
-            Tap expenses to check them against your bank. Checked items move to
-            the bottom. Tap again to undo. Checks last while you stay on this page.
-          </p>
-        )}
         {monthTx.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center text-sm text-ink-faint">
             {viewMonth === thisMonth
@@ -339,7 +333,7 @@ export function DashboardPage() {
                 key={tx.id}
                 transaction={tx}
                 categories={categories}
-                selectMode={selectMode || checkMode}
+                selectMode={selectMode}
                 checkMode={checkMode}
                 selected={checkMode ? checkedIds.has(tx.id) : selectedIds.has(tx.id)}
                 onToggleSelect={() =>
@@ -480,9 +474,7 @@ function MonthTransactionRow({
           onClick={onToggleSelect}
           className={`flex w-full items-center gap-3 rounded-2xl border px-3 py-3 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine ${
             selected
-              ? checkMode
-                ? 'border-line bg-surface-sunken'
-                : 'border-pine bg-pine-soft ring-1 ring-pine/25'
+              ? 'border-pine bg-pine-soft ring-1 ring-pine/25'
               : 'border-line bg-surface-raised active:bg-surface-sunken'
           }`}
         >
@@ -540,8 +532,23 @@ function MonthTransactionRow({
   }
 
   return (
-    <li className="rounded-2xl border border-line bg-surface-raised px-3 py-3">
-      <div className="flex items-center gap-3">
+    <li
+      className={`relative rounded-2xl border border-line px-3 py-3 ${
+        checkMode && selected ? 'bg-surface-sunken' : 'bg-surface-raised'
+      }`}
+    >
+      {checkMode && (
+        <button
+          type="button"
+          aria-label={`${selected ? 'Uncheck' : 'Check'} ${transaction.note || 'expense'} · ${transaction.date} · ${money(transaction.amountInCHF)}`}
+          aria-pressed={selected}
+          onClick={onToggleSelect}
+          className="absolute inset-0 z-0 cursor-pointer rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine"
+        />
+      )}
+      <div
+        className={`pointer-events-none relative flex items-center ${checkMode ? 'gap-2' : 'gap-3'}`}
+      >
         <button
           type="button"
           aria-label="Change category"
@@ -549,7 +556,7 @@ function MonthTransactionRow({
           onClick={() =>
             setEditing((e) => (e === 'category' ? null : 'category'))
           }
-          className={`flex size-10 shrink-0 items-center justify-center rounded-xl text-pine transition ${
+          className={`pointer-events-auto flex size-10 shrink-0 items-center justify-center rounded-xl text-pine transition ${
             editing === 'category'
               ? 'bg-pine text-white ring-2 ring-pine/20'
               : 'bg-pine-soft active:bg-pine/20'
@@ -558,32 +565,32 @@ function MonthTransactionRow({
           <Icon className="size-5" strokeWidth={1.75} />
         </button>
 
-        {editing === 'note' ? (
-          <input
-            ref={noteRef}
-            type="text"
-            value={noteValue}
-            onChange={(e) => setNoteValue(e.target.value)}
-            onBlur={() => void commitNote()}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                void commitNote()
-              }
-              if (e.key === 'Escape') setEditing(null)
-            }}
-            placeholder="Add a name"
-            className="min-w-0 flex-1 rounded-xl border border-pine bg-white px-2 py-1.5 text-sm text-ink outline-none ring-2 ring-pine/20"
-            aria-label="Edit name"
-          />
-        ) : (
-          <button
-            type="button"
-            onClick={startNoteEdit}
-            title="Tap to edit name"
-            className="min-w-0 flex-1 rounded-lg px-1 text-left active:bg-pine-soft"
-          >
-            <p className="truncate font-semibold text-ink">
+        <div className="min-w-0 flex-1">
+          {editing === 'note' ? (
+            <input
+              ref={noteRef}
+              type="text"
+              value={noteValue}
+              onChange={(e) => setNoteValue(e.target.value)}
+              onBlur={() => void commitNote()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  void commitNote()
+                }
+                if (e.key === 'Escape') setEditing(null)
+              }}
+              placeholder="Add a name"
+              className="pointer-events-auto w-full min-w-0 rounded-xl border border-pine bg-white px-2 py-1.5 text-sm text-ink outline-none ring-2 ring-pine/20"
+              aria-label="Edit name"
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={startNoteEdit}
+              title="Tap to edit name"
+              className="pointer-events-auto block max-w-full truncate rounded-lg px-1 text-left font-semibold active:bg-pine-soft"
+            >
               {transaction.note ? (
                 transaction.note
               ) : (
@@ -592,33 +599,45 @@ function MonthTransactionRow({
               <span className="ml-1.5 font-normal text-ink-faint">
                 · {transaction.date.slice(8)}
               </span>
-            </p>
-            <p className="truncate text-xs text-ink-muted">
-              {cat?.name ?? 'Unknown'}
-              {' · '}
-              {formatAmount(transaction.amount, transaction.originalCurrency)}
-            </p>
-          </button>
-        )}
+            </button>
+          )}
+          <p className="truncate px-1 text-xs text-ink-muted">
+            {cat?.name ?? 'Unknown'}
+            {' · '}
+            {formatAmount(transaction.amount, transaction.originalCurrency)}
+          </p>
+        </div>
 
-        <EditableCHFAmount
-          transaction={transaction}
-          base={base}
-          rates={rates}
-          money={money}
-        />
+        <div className="pointer-events-auto shrink-0">
+          <EditableCHFAmount
+            transaction={transaction}
+            base={base}
+            rates={rates}
+            money={money}
+          />
+        </div>
         <button
           type="button"
           aria-label="Delete"
-          className="shrink-0 rounded-xl p-2 text-ink-faint active:bg-coral-soft active:text-coral"
+          className="pointer-events-auto shrink-0 rounded-xl p-2 text-ink-faint active:bg-coral-soft active:text-coral"
           onClick={() => void db.transactions.delete(transaction.id)}
         >
           <Trash2 className="size-4" />
         </button>
+        {checkMode && (
+          <span
+            aria-hidden="true"
+            className={`flex size-6 shrink-0 items-center justify-center rounded-full border-2 ${
+              selected ? 'border-pine bg-pine text-white' : 'border-line'
+            }`}
+          >
+            {selected && <Check className="size-3.5" strokeWidth={3} />}
+          </span>
+        )}
       </div>
 
       {editing === 'category' && (
-        <div className="mt-3 border-t border-line pt-3">
+        <div className="relative mt-3 border-t border-line pt-3">
           <CategorySelect
             categories={categories}
             value={transaction.categoryId}
